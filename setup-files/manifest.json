@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Minesweeper Solver Overlay",
+  "version": "1.0",
+  "description": "Highlights safe cells in green and mines in red on Minesweeper Online.",
+  "content_scripts": [
+    {
+      "matches": [
+        "*://minesweeperonline.com/*",
+        "*://*.minesweeperonline.com/*"
+      ],
+      "js": ["solving.js"],
+      "css": ["styles.css"]
+    }
+  ]
+}
