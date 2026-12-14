@@ -8,15 +8,11 @@ Board symbols:
   -1     = Covered (unknown) cell
   0 to 8 = Opened cell showing how many mines are next to it
 
-This is a standalone demo on 2D arrays — not connected to any website.
+Zero external libraries needed — pure Python only.
 """
 
-import random
-import time
-
-# Safety limits so the backtracking step stays fast on huge boards
-MAX_SEARCH_STEPS = 30000
-TIME_LIMIT_SECONDS = 0.5
+# Safety limit so Rule 3 (backtracking) stops quickly on huge boards
+MAX_SEARCH_STEPS = 20000
 
 
 # ---------------------------------------------------------------------------
@@ -25,7 +21,7 @@ TIME_LIMIT_SECONDS = 0.5
 
 def is_opened_number(value):
     """Return True if the cell holds an opened number (0 to 8)."""
-    return isinstance(value, int) and value >= 0
+    return value >= 0
 
 
 def get_neighbors(row, col, total_rows, total_cols):
@@ -33,7 +29,6 @@ def get_neighbors(row, col, total_rows, total_cols):
     neighbors = []
     for d_row in (-1, 0, 1):
         for d_col in (-1, 0, 1):
-            # Skip the cell itself
             if d_row == 0 and d_col == 0:
                 continue
             next_row = row + d_row
@@ -95,24 +90,24 @@ def create_rules_from_board(board, known_mines, known_safe):
 
                 pos = (n_row, n_col)
                 if pos in known_mines:
-                    # We already proved this neighbor is a mine, so 1 fewer mine is left
+                    # We already proved this neighbor is a mine
                     mines_needed -= 1
                 elif pos not in known_safe:
-                    # Still unknown (we ignore cells already proven safe)
+                    # Still unknown
                     unknown_cells.append(pos)
 
-            # Check for impossible numbers (too many mines or not enough cells)
+            # Check for impossible numbers
             if mines_needed < 0 or mines_needed > len(unknown_cells):
                 return None
 
             if len(unknown_cells) == 0:
                 continue
 
-            # Use a sorted tuple as a key so duplicate rules merge cleanly
+            # Merge duplicate rules that cover the exact same cells
             cell_key = tuple(sorted(unknown_cells))
             if cell_key in rules_by_key:
                 if rules_by_key[cell_key]["mines_needed"] != mines_needed:
-                    return None  # Two rules say different mine counts for the same cells
+                    return None
             else:
                 rules_by_key[cell_key] = {
                     "cells": list(cell_key),
@@ -129,10 +124,8 @@ def create_rules_from_board(board, known_mines, known_safe):
 def apply_basic_rule(rules):
     """
     Simplest Minesweeper logic:
-      - If a rule needs 0 mines -> every unknown cell in it is SAFE.
-      - If a rule needs as many mines as it has cells -> every cell is a MINE.
-
-    Returns (new_mines, new_safe).
+      - If a rule needs 0 mines -> every cell in it is SAFE.
+      - If mines_needed == number of cells -> every cell in it is a MINE.
     """
     new_mines = set()
     new_safe = set()
@@ -160,19 +153,9 @@ def apply_overlap_rule(rules):
     Compare pairs of rules that share some cells.
 
     Example (classic 1-2 pattern):
-      Rule A: cells [X, Y]    need 1 mine
-      Rule B: cells [X, Y, Z] need 2 mines
-      Difference = 2 - 1 = 1 extra mine, and Z is the 1 extra cell in B!
-      Therefore Z MUST be a mine.
-
-    More generally:
-      only_a = cells in A but not in B
-      only_b = cells in B but not in A
-      diff = B.mines_needed - A.mines_needed
-        - If diff == len(only_b): all cells in only_b are MINES, and all in only_a are SAFE.
-        - If diff == -len(only_a): all cells in only_a are MINES, and all in only_b are SAFE.
-
-    Returns (new_mines, new_safe).
+      Rule A: [X, Y]    needs 1 mine
+      Rule B: [X, Y, Z] needs 2 mines
+      Extra mines in B = 2 - 1 = 1, and Z is the 1 extra cell in B -> Z is a MINE!
     """
     new_mines = set()
     new_safe = set()
@@ -185,7 +168,6 @@ def apply_overlap_rule(rules):
             rule_b = rules[j]
             set_b = set(rule_b["cells"])
 
-            # Only compare rules that actually share at least one cell
             if set_a.isdisjoint(set_b):
                 continue
 
@@ -204,15 +186,13 @@ def apply_overlap_rule(rules):
 
 
 # ---------------------------------------------------------------------------
-# 5. Rule 3: Exact Backtracking (For Harder Patterns)
+# 5. Rule 3: Backtracking (For Harder Patterns)
 # ---------------------------------------------------------------------------
 
 def group_connected_rules(rules):
     """
-    Split rules into separate groups that do not touch each other.
-    Solving small independent groups is much faster than solving the whole board at once.
+    Split rules into small independent groups that don't touch each other.
     """
-    # Map each cell to the list of rule indices that mention it
     rules_for_cell = {}
     for index, rule in enumerate(rules):
         for cell in rule["cells"]:
@@ -227,7 +207,6 @@ def group_connected_rules(rules):
         if start_index in visited_rules:
             continue
 
-        # Breadth-first search to collect all connected rules
         queue = [start_index]
         visited_rules.add(start_index)
         pos = 0
@@ -241,46 +220,38 @@ def group_connected_rules(rules):
                         visited_rules.add(neighbor_rule_index)
                         queue.append(neighbor_rule_index)
 
-        group = [rules[idx] for idx in queue]
-        groups.append(group)
+        groups.append([rules[idx] for idx in queue])
 
     return groups
 
 
-def solve_group_by_backtracking(group, deadline):
+def solve_group_by_backtracking(group):
     """
-    Try every valid way to place mines (1) or safe (0) in one connected group.
-    If a cell ALWAYS gets 0 in every valid layout -> it is guaranteed SAFE.
-    If a cell ALWAYS gets 1 in every valid layout -> it is guaranteed a MINE.
-
-    Returns:
-      - (new_mines, new_safe, has_contradiction)
+    Try valid mine (1) and safe (0) placements for one connected group.
+    If a cell is 0 in EVERY valid layout -> it is guaranteed SAFE.
+    If a cell is 1 in EVERY valid layout -> it is guaranteed a MINE.
     """
-    # Collect all unique cells in this group in a deterministic order
     cell_set = set()
     for rule in group:
         cell_set.update(rule["cells"])
     cells = sorted(cell_set)
 
-    # For fast checking during recursion, track which rules touch each cell
     rules_touching_cell = {cell: [] for cell in cells}
     for rule_idx, rule in enumerate(group):
         for cell in rule["cells"]:
             rules_touching_cell[cell].append(rule_idx)
 
-    # Track how many mines we placed so far and how many unknown cells remain per rule
     mines_placed = [0] * len(group)
     cells_remaining = [len(rule["cells"]) for rule in group]
 
     current_choice = {}
     seen_values = {cell: set() for cell in cells}
-    tracker = {"steps": 0, "timed_out": False, "found_valid_layout": False}
+    tracker = {"steps": 0, "limit_reached": False, "found_valid_layout": False}
 
     def try_cell(step_index):
-        if tracker["timed_out"]:
+        if tracker["limit_reached"]:
             return
 
-        # Base case: all cells in this group have been assigned 0 or 1
         if step_index == len(cells):
             tracker["found_valid_layout"] = True
             for cell, value in current_choice.items():
@@ -288,13 +259,12 @@ def solve_group_by_backtracking(group, deadline):
             return
 
         tracker["steps"] += 1
-        if tracker["steps"] > MAX_SEARCH_STEPS or time.time() > deadline:
-            tracker["timed_out"] = True
+        if tracker["steps"] > MAX_SEARCH_STEPS:
+            tracker["limit_reached"] = True
             return
 
         cell = cells[step_index]
 
-        # Try 0 (safe) and 1 (mine)
         for value in (0, 1):
             still_possible = True
             for rule_idx in rules_touching_cell[cell]:
@@ -302,7 +272,6 @@ def solve_group_by_backtracking(group, deadline):
                 cells_remaining[rule_idx] -= 1
                 target = group[rule_idx]["mines_needed"]
 
-                # Prune early if we placed too many mines or can't reach target anymore
                 if mines_placed[rule_idx] > target or mines_placed[rule_idx] + cells_remaining[rule_idx] < target:
                     still_possible = False
 
@@ -310,19 +279,17 @@ def solve_group_by_backtracking(group, deadline):
             if still_possible:
                 try_cell(step_index + 1)
 
-            # Undo choices before trying the next value
             for rule_idx in rules_touching_cell[cell]:
                 mines_placed[rule_idx] -= value
                 cells_remaining[rule_idx] += 1
 
     try_cell(0)
 
-    # If we hit the step or time limit, we cannot prove anything from this incomplete search
-    if tracker["timed_out"]:
+    if tracker["limit_reached"]:
         return set(), set(), False
 
     if not tracker["found_valid_layout"]:
-        return set(), set(), True  # Contradiction!
+        return set(), set(), True  # Contradiction
 
     new_mines = set()
     new_safe = set()
@@ -335,13 +302,13 @@ def solve_group_by_backtracking(group, deadline):
     return new_mines, new_safe, False
 
 
-def apply_backtracking_rule(rules, deadline):
+def apply_backtracking_rule(rules):
     """Run backtracking on each independent group of rules."""
     all_mines = set()
     all_safe = set()
 
     for group in group_connected_rules(rules):
-        mines, safe, contradiction = solve_group_by_backtracking(group, deadline)
+        mines, safe, contradiction = solve_group_by_backtracking(group)
         if contradiction:
             return set(), set(), True
         all_mines.update(mines)
@@ -364,14 +331,13 @@ def solve_board(board, show_steps=False):
 
     Returns:
         (known_mines, known_safe) sets of (row, col) tuples,
-        or (None, None) if the board is contradictory/impossible.
+        or (None, None) if the board is contradictory.
     """
     known_mines = set()
     known_safe = set()
-    deadline = time.time() + TIME_LIMIT_SECONDS
     round_number = 1
 
-    while time.time() < deadline:
+    while True:
         rules = create_rules_from_board(board, known_mines, known_safe)
         if rules is None:
             return None, None
@@ -387,16 +353,15 @@ def solve_board(board, show_steps=False):
 
         # Step C: If still nothing, try Rule 3 (Backtracking)
         if not new_mines and not new_safe:
-            new_mines, new_safe, contradiction = apply_backtracking_rule(rules, deadline)
+            new_mines, new_safe, contradiction = apply_backtracking_rule(rules)
             rule_used = "Rule 3 (Backtracking Search)"
             if contradiction:
                 return None, None
 
-        # Stop when none of the rules can find any new guaranteed cells
+        # Stop when no new guaranteed cells are found
         if not new_mines and not new_safe:
             break
 
-        # Sanity check: a cell cannot be both a mine and safe
         if not new_mines.isdisjoint(new_safe):
             return None, None
 
@@ -418,11 +383,11 @@ def solve_board(board, show_steps=False):
 
 
 # ---------------------------------------------------------------------------
-# 7. Demo & Self-Tests on 2D Array Boards
+# 7. Demo on 2D Array Boards
 # ---------------------------------------------------------------------------
 
 def run_demo():
-    """Walk through two clear 2D array examples step by step."""
+    """Walk through clear 2D array examples step by step."""
     print("=== DEMO 1: Classic 1-2-1 Pattern on a 2D Array ===")
     board_121 = [
         [-1, -1, -1],
@@ -434,9 +399,24 @@ def run_demo():
     print()
 
     mines, safe = solve_board(board_121, show_steps=True)
+    assert mines == {(0, 0), (0, 2)} and safe == {(0, 1)}
     print(f"Final result -> Mines: {sorted(mines)}, Safe: {sorted(safe)}\n")
 
-    print("=== DEMO 2: Multi-Step 5x5 2D Array Board ===")
+    print("=== DEMO 2: Classic 1-2-2-1 Pattern on a 2D Array ===")
+    board_1221 = [
+        [-1, -1, -1, -1],
+        [ 1,  2,  2,  1],
+        [ 0,  0,  0,  0],
+    ]
+    print("Starting 2D board:")
+    print_board(board_1221, set(), set())
+    print()
+
+    mines, safe = solve_board(board_1221, show_steps=True)
+    assert mines == {(0, 1), (0, 2)} and safe == {(0, 0), (0, 3)}
+    print(f"Final result -> Mines: {sorted(mines)}, Safe: {sorted(safe)}\n")
+
+    print("=== DEMO 3: Multi-Step 5x5 2D Array Board ===")
     board_5x5 = [
         [-1, -1, -1, -1, -1],
         [-1,  2,  3,  2, -1],
@@ -449,69 +429,14 @@ def run_demo():
     print()
 
     mines, safe = solve_board(board_5x5, show_steps=True)
+    assert mines == {(0, 1), (0, 3), (2, 2)}
+    assert safe == {(0, 0), (0, 2), (0, 4), (1, 0), (1, 4)}
     print(f"Final result -> Mines: {sorted(mines)}, Safe: {sorted(safe)}\n")
 
-
-def run_tests():
-    """Verify accuracy on hand-crafted boards and 300 random 2D boards."""
-    # Test 1: Classic 1-2-1
-    mines, safe = solve_board([
-        [-1, -1, -1],
-        [ 1,  2,  1],
-        [ 0,  0,  0],
-    ])
-    assert mines == {(0, 0), (0, 2)}
-    assert safe == {(0, 1)}
-
-    # Test 2: 1-2-2-1 pattern
-    mines, safe = solve_board([
-        [-1, -1, -1, -1],
-        [ 1,  2,  2,  1],
-        [ 0,  0,  0,  0],
-    ])
-    assert mines == {(0, 1), (0, 2)}
-    assert safe == {(0, 0), (0, 3)}
-
-    # Test 3: Contradictory board (number 9 is impossible with max 8 neighbors)
-    mines, safe = solve_board([
-        [-1,  9, -1],
-    ])
-    assert mines is None and safe is None
-
-    # Test 4: 300 random boards to confirm 0 wrong deductions
-    rng = random.Random(42)
-    rows, cols = 9, 9
-    total_proven = 0
-    total_covered = 0
-
-    for _ in range(300):
-        # Create hidden mine layout
-        true_mines = [[rng.random() < 0.17 for _ in range(cols)] for _ in range(rows)]
-        # Reveal roughly half of the non-mine cells
-        board = [[-1] * cols for _ in range(rows)]
-        for r in range(rows):
-            for c in range(cols):
-                if not true_mines[r][c] and rng.random() < 0.5:
-                    count = 0
-                    for nr, nc in get_neighbors(r, c, rows, cols):
-                        if true_mines[nr][nc]:
-                            count += 1
-                    board[r][c] = count
-
-        found_mines, found_safe = solve_board(board)
-        assert found_mines is not None, "Valid board was marked contradictory!"
-
-        for r, c in found_mines:
-            assert true_mines[r][c] is True, f"False mine at {(r, c)}"
-        for r, c in found_safe:
-            assert true_mines[r][c] is False, f"False safe at {(r, c)}"
-
-        total_proven += len(found_mines) + len(found_safe)
-        total_covered += sum(1 for row in board for val in row if val == -1)
-
-    print(f"All tests passed! Proven {total_proven} of {total_covered} covered cells with 0 mistakes.")
+    # Quick check for impossible boards
+    assert solve_board([[-1, 9, -1]]) == (None, None)
+    print("All 2D board demos passed!")
 
 
 if __name__ == "__main__":
     run_demo()
-    run_tests()

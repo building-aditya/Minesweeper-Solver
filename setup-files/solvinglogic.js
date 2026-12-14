@@ -22,9 +22,8 @@
 
 'use strict';
 
-// Limits keep the solver fast so your browser never freezes on big boards.
-const SOLVER_TIME_LIMIT_MS = 80;
-const SOLVER_MAX_STEPS = 30000;
+// Step limit keeps the solver fast so your browser never freezes on big boards.
+const SOLVER_MAX_STEPS = 20000;
 
 
 /**
@@ -270,7 +269,7 @@ function groupConnectedRules(rules) {
  *   - 'impossible' (no valid layout exists)
  *   - 'timeout' (hit step/time limit, so we cannot be sure)
  */
-function findOneValidLayout(group, forcedCellIndex, forcedValue, deadlineMs) {
+function findOneValidLayout(group, forcedCellIndex, forcedValue) {
   const totalCells = group.cells.length;
   const totalRules = group.rules.length;
 
@@ -335,7 +334,7 @@ function findOneValidLayout(group, forcedCellIndex, forcedValue, deadlineMs) {
     }
 
     steps++;
-    if (steps > SOLVER_MAX_STEPS || (steps % 256 === 0 && Date.now() > deadlineMs)) {
+    if (steps > SOLVER_MAX_STEPS) {
       timedOut = true;
       return false;
     }
@@ -397,14 +396,14 @@ function findOneValidLayout(group, forcedCellIndex, forcedValue, deadlineMs) {
  *
  * Returns true if the board has a contradiction.
  */
-function applyBacktrackingRule(rules, foundMines, foundSafe, deadlineMs) {
+function applyBacktrackingRule(rules, foundMines, foundSafe) {
   const groups = groupConnectedRules(rules);
 
   for (let g = 0; g < groups.length; g++) {
     const group = groups[g];
     const totalCells = group.cells.length;
 
-    const firstLayout = findOneValidLayout(group, 0, null, deadlineMs);
+    const firstLayout = findOneValidLayout(group, 0, null);
     if (firstLayout === 'impossible') {
       return true; // Contradiction
     }
@@ -435,7 +434,7 @@ function applyBacktrackingRule(rules, foundMines, foundSafe, deadlineMs) {
       }
 
       const oppositeValue = seenSafe[i] ? 1 : 0;
-      const result = findOneValidLayout(group, i, oppositeValue, deadlineMs);
+      const result = findOneValidLayout(group, i, oppositeValue);
 
       if (result === 'timeout') {
         continue; // Ran out of time, so don't guess
@@ -470,9 +469,8 @@ function solveMinesweeperBoard(board) {
   const totalCells = totalRows * totalCols;
 
   const cellStatus = new Array(totalCells).fill('unknown');
-  const deadlineMs = Date.now() + SOLVER_TIME_LIMIT_MS;
 
-  while (Date.now() < deadlineMs) {
+  while (true) {
     const rules = buildRules(board, cellStatus, totalRows, totalCols);
     if (rules === null) {
       return { safeCells: [], mineCells: [], contradiction: true };
@@ -487,7 +485,7 @@ function solveMinesweeperBoard(board) {
 
     // 2. Only use backtracking if simple rules found nothing new
     if (newMines.size === 0 && newSafe.size === 0) {
-      const hasContradiction = applyBacktrackingRule(rules, newMines, newSafe, deadlineMs);
+      const hasContradiction = applyBacktrackingRule(rules, newMines, newSafe);
       if (hasContradiction) {
         return { safeCells: [], mineCells: [], contradiction: true };
       }
