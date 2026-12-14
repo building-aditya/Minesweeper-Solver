@@ -1,9 +1,11 @@
+/* Highlight colors for Minesweeper Solver */
+
 .solver-safe {
-  box-shadow: inset 0 0 0 100px rgba(0, 255, 0, 0.45) !important;
-  outline: 1px solid #00aa00;
+  box-shadow: inset 0 0 0 100px rgba(0, 210, 0, 0.55) !important;
+  outline: 1px solid #009900;
 }
 
 .solver-mine {
-  box-shadow: inset 0 0 0 100px rgba(255, 0, 0, 0.55) !important;
+  box-shadow: inset 0 0 0 100px rgba(235, 0, 0, 0.55) !important;
   outline: 1px solid #aa0000;
 }

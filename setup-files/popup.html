@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Minesweeper Solver</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <!-- Top Header -->
+    <header class="header">
+      <div class="title-group">
+        <img src="icon.svg" alt="Icon" class="logo">
+        <div>
+          <h1>Minesweeper Solver</h1>
+          <p class="subtitle">100% logic &bull; No guessing</p>
+        </div>
+      </div>
+      <span id="statusBadge" class="badge badge-off">Checking...</span>
+    </header>
+
+    <!-- Master Toggle Card -->
+    <section class="card master-card">
+      <div class="setting-row">
+        <div>
+          <div class="setting-title">Show Hints</div>
+          <div class="setting-desc">Highlight safe &amp; mine cells</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="hintsEnabled">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Extra Hint Options -->
+    <section class="card" id="optionsCard">
+      <div class="setting-row">
+        <div class="label-with-dot">
+          <span class="dot dot-safe"></span>
+          <span>Highlight Safe Cells</span>
+        </div>
+        <label class="switch switch-small">
+          <input type="checkbox" id="showSafe">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="setting-row">
+        <div class="label-with-dot">
+          <span class="dot dot-mine"></span>
+          <span>Highlight Mines</span>
+        </div>
+        <label class="switch switch-small">
+          <input type="checkbox" id="showMines">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="setting-row">
+        <div class="label-with-dot">
+          <span class="dot dot-flag"></span>
+          <span>Hide Red on Flagged</span>
+        </div>
+        <label class="switch switch-small">
+          <input type="checkbox" id="hideFlaggedMines">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Live Board Stats -->
+    <section class="card stats-card">
+      <div class="stats-header">
+        <span>Live Board Status</span>
+        <span id="boardSize" class="board-size">--</span>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div id="safeCount" class="stat-value safe-text">0</div>
+          <div class="stat-label">Safe Found</div>
+        </div>
+        <div class="stat-box">
+          <div id="mineCount" class="stat-value mine-text">0</div>
+          <div class="stat-label">Mines Found</div>
+        </div>
+      </div>
+
+      <p id="siteMessage" class="site-message">Checking active tab...</p>
+    </section>
+
+    <!-- Action Buttons -->
+    <div class="actions">
+      <button id="rescanBtn" class="btn btn-primary">Re-scan Board</button>
+      <button id="openSiteBtn" class="btn btn-secondary">Open Game</button>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

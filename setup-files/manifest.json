@@ -1,16 +1,40 @@
 {
   "manifest_version": 3,
   "name": "Minesweeper Solver Overlay",
-  "version": "1.0",
-  "description": "Highlights safe cells in green and mines in red on Minesweeper Online.",
+  "version": "1.1",
+  "description": "Highlights guaranteed safe cells in green and mines in red on Minesweeper Online, with a toolbar toggle dashboard.",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Minesweeper Solver",
+    "default_icon": "icon.svg"
+  },
   "content_scripts": [
     {
       "matches": [
         "*://minesweeperonline.com/*",
         "*://*.minesweeperonline.com/*"
       ],
-      "js": ["solving.js"],
-      "css": ["styles.css"]
+      "js": [
+        "solvinglogic.js",
+        "content.js"
+      ],
+      "css": [
+        "styles.css"
+      ]
     }
-  ]
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "minesweeper-solver@local.dev",
+      "strict_min_version": "109.0"
+    }
+  }
 }
